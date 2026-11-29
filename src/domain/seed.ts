@@ -57,6 +57,7 @@ export function buildSeed(now = new Date()): AppStateData {
     lastBackupAt: null,
     lastHealthSyncAt: null,
     lastHealthAttemptAt: null,
+    healthReadRevision: 1,
   };
 
   const profile: UserProfile = {

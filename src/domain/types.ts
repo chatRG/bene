@@ -337,6 +337,8 @@ export interface AppSettings {
   lastHealthSyncAt: ISODateTime | null;
   /** Last read that reached the app, even if one type failed and the retry cursor stayed put. */
   lastHealthAttemptAt?: ISODateTime | null;
+  /** One-time health-read migration revision; older installs get a full resync. */
+  healthReadRevision?: number;
 }
 
 export interface ActivityStatusEvent {

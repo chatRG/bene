@@ -26,6 +26,18 @@ import { generateCoachReply, ghostExpiry } from '../domain/coach';
 import { uid } from '../domain/id';
 import { SNAPSHOT_KEY, backupJson, parseBackup, readSnapshot, saveSnapshot } from '../domain/backup';
 
+/** The current health-read contract. Bump when old rows must be re-read. */
+const HEALTH_READ_REVISION = 1;
+
+/**
+ * Older installs stored nights read with the old two-hour window and no
+ * estimated workout load. Once, reset the cursor so the next sync re-reads the
+ * full window and repairs those rows.
+ */
+export function healthCoverageNeedsRepair(settings: Partial<AppSettings> | undefined): boolean {
+  return (settings?.healthReadRevision ?? 0) < HEALTH_READ_REVISION;
+}
+
 /** Restore keeps new setting defaults while accepting the backup's choices. */
 function mergeRestoredSettings(current: AppSettings, incoming: AppSettings): AppSettings {
   return {
@@ -775,6 +787,7 @@ export const useAppStore = create<AppStore>()(
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<typeof current>;
         const profile = saved.profile ?? current.profile;
+        const repairHealth = healthCoverageNeedsRepair(saved.settings);
         return {
           ...current,
           ...saved,
@@ -782,6 +795,8 @@ export const useAppStore = create<AppStore>()(
           settings: {
             ...current.settings,
             ...saved.settings,
+            healthReadRevision: HEALTH_READ_REVISION,
+            lastHealthSyncAt: repairHealth ? null : saved.settings?.lastHealthSyncAt ?? current.settings.lastHealthSyncAt,
             activeTabs: { ...current.settings.activeTabs, ...saved.settings?.activeTabs },
           },
         };
