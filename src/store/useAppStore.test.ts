@@ -12,7 +12,7 @@ const mapStorage = {
 };
 vi.stubGlobal('localStorage', mapStorage);
 
-const { useAppStore, STORE_KEY, STORE_VERSION, adoptLegacyStoreKey, migrateStoreState, storeGeneration } =
+const { useAppStore, STORE_KEY, STORE_VERSION, adoptLegacyStoreKey, migrateStoreState, storeGeneration, healthCoverageNeedsRepair } =
   await import('./useAppStore');
 
 /** Reset the live store to a small onboarded account, like the real app after setup. */
@@ -359,6 +359,12 @@ function mealOn(date: string): MealEntry {
 describe('health import merging', () => {
   beforeEach(() => {
     resetToOnboardedAccount();
+  });
+
+  it('forces one full health resync for a pre-revision install', () => {
+    expect(healthCoverageNeedsRepair(undefined)).toBe(true);
+    expect(healthCoverageNeedsRepair({ healthReadRevision: 0 })).toBe(true);
+    expect(healthCoverageNeedsRepair({ healthReadRevision: 1 })).toBe(false);
   });
 
   it('advances the sync cursor even when a successful read has no samples', () => {
