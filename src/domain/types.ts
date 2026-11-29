@@ -116,6 +116,8 @@ export interface Workout {
   source: string;
   imported: boolean;
   zoneMinutes: [number, number, number, number, number, number];
+  /** Load was derived from workout energy because no usable heart-rate stream was present. */
+  loadEstimated?: boolean;
   exercises?: StrengthExercise[];
   notes?: string;
 }

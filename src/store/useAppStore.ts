@@ -46,13 +46,13 @@ function sameSession(a: Workout, b: Workout): boolean {
  * recovered them from heart rate. Repair those records on hydration so every
  * consumer — not only Strain — sees the same training load.
  */
-function recoverWorkoutZones(days: Record<string, DayRecord>, birthDate: string): Record<string, DayRecord> {
+function recoverWorkoutZones(days: Record<string, DayRecord>, birthDate: string, bodyWeightKg: number): Record<string, DayRecord> {
   const out: Record<string, DayRecord> = {};
   for (const [date, day] of Object.entries(days)) {
     const maxHr = estimatedMaxHr(ageFromBirthDate(birthDate, date) ?? 30);
     let changed = false;
     const workouts = day.workouts.map((workout) => {
-      const next = enrichImportedWorkout(workout, day.metrics.hrSamples, maxHr);
+      const next = enrichImportedWorkout(workout, day.metrics.hrSamples, maxHr, bodyWeightKg);
       if (next !== workout) changed = true;
       return next;
     });
@@ -423,7 +423,7 @@ export const useAppStore = create<AppStore>()(
               ? incoming.metrics.hrSamples
               : existing?.metrics.hrSamples ?? [];
             const incomingWorkouts = incoming.workouts.map((workout) =>
-              enrichImportedWorkout(workout, hrSamples, maxHr),
+              enrichImportedWorkout(workout, hrSamples, maxHr, s.profile.weightKg),
             );
             const uniqueImported = incomingWorkouts.filter(
               (workout) =>
@@ -778,7 +778,7 @@ export const useAppStore = create<AppStore>()(
         return {
           ...current,
           ...saved,
-          days: saved.days ? recoverWorkoutZones(saved.days, profile.birthDate) : current.days,
+          days: saved.days ? recoverWorkoutZones(saved.days, profile.birthDate, profile.weightKg) : current.days,
           settings: {
             ...current.settings,
             ...saved.settings,

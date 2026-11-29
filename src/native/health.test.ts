@@ -832,6 +832,20 @@ describe('readDays: daily aggregation', () => {
     expect(sleep.rhrBpm).toBe(51);
   });
 
+  it('keeps a nightly HRV/RHR summary written just after waking', async () => {
+    await onDevice();
+    device.samples = [
+      sleepSample(day(yesterday(), '23:00'), day(today(), '07:00')),
+      sample('heartRateVariability', 64, day(today(), '10:00'), 'millisecond'),
+      sample('restingHeartRate', 51, day(today(), '10:05'), 'bpm'),
+    ];
+
+    const sleep = (await readDays(2)).find((d) => d.date === today())!.sleep!;
+
+    expect(sleep.hrvMs).toBe(64);
+    expect(sleep.rhrBpm).toBe(51);
+  });
+
   it('leaves overnight metrics null when the store recorded nothing in the window', async () => {
     await onDevice();
     device.samples = [

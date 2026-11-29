@@ -8,7 +8,8 @@ import { maxHrFor, zoneIndex, type ZoneConfig } from './scoring/zones';
 import { biologicalAge, lifestyleYears, sumContributors, vo2MaxFromDays } from './scoring/biology';
 import { ageFromBirthDate, stageTotals } from './math';
 import { freshnessBand } from './scoring/load';
-import { computeStrain, strainFromTrimp, targetStrain } from './scoring/strain';
+import { computeStrain, enrichImportedWorkout, strainFromTrimp, targetStrain, workoutZoneMinutesFromEnergy } from './scoring/strain';
+import type { Workout } from './types';
 import { baselineFromSessions, recoveryScore } from './scoring/recovery';
 import { sleepNeedMinutes, sleepScore } from './scoring/sleep';
 import { createBackup, parseBackup } from './backup';
@@ -322,6 +323,47 @@ describe('audit regressions', () => {
     expect(d.strain.unscored).toBe(false);
     expect(d.strain.score).toBeGreaterThan(0);
     expect(d.strain.activeTrimp).toBeGreaterThan(0);
+  });
+
+  it('estimates load from workout energy when no heart-rate stream exists', () => {
+    const workout: Workout = {
+      id: 'w-energy',
+      kind: 'run',
+      name: 'Run',
+      date: TODAY,
+      start: `${TODAY}T07:00:00.000Z`,
+      durationMin: 60,
+      distanceKm: 8,
+      avgHr: null,
+      maxHr: null,
+      calories: 500,
+      strain: 0,
+      source: 'Ring',
+      imported: true,
+      zoneMinutes: [0, 0, 0, 0, 0, 0],
+    };
+
+    const zones = workoutZoneMinutesFromEnergy(workout, 70, 190);
+    expect(zones).not.toBeNull();
+    expect(zones!.reduce((sum, minutes) => sum + minutes, 0)).toBe(60);
+
+    const enriched = enrichImportedWorkout(workout, [], 190, 70);
+    expect(enriched.loadEstimated).toBe(true);
+    expect(enriched.strain).toBeGreaterThan(0);
+
+    const strain = computeStrain({
+      workouts: [enriched],
+      hrSamples: [],
+      restingHr: 55,
+      recovery: null,
+      recentStrainAvg: 0,
+      recentStrainRange: [],
+      age: 30,
+      maxHr: 190,
+    });
+    expect(strain.unscored).toBe(false);
+    expect(strain.estimated).toBe(true);
+    expect(strain.score).toBeGreaterThan(0);
   });
 
   it('scores a day with workout windows the same as computeStrain', () => {

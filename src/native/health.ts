@@ -845,8 +845,12 @@ export async function readDays(days = 30): Promise<DayRecord[]> {
     // after the last stage ends. A short waking grace captures that reading
     // without folding in a genuinely daytime sample.
     const wakeTo = new Date(new Date(to).getTime() + 2 * 60 * 60000).toISOString();
-    session.hrvMs = meanIn(hrv.samples, 'heartRateVariability', from, wakeTo);
-    session.rhrBpm = meanIn(rhr.samples, 'restingHeartRate', from, wakeTo);
+    // Some ring exporters write the nightly summary late in the morning. Give
+    // it four hours after waking, still bounded so an evening reading is not
+    // mistaken for an overnight one.
+    const summaryTo = new Date(new Date(to).getTime() + 4 * 60 * 60000).toISOString();
+    session.hrvMs = meanIn(hrv.samples, 'heartRateVariability', from, summaryTo);
+    session.rhrBpm = meanIn(rhr.samples, 'restingHeartRate', from, summaryTo);
     session.respiratoryRate = meanIn(resp.samples, 'respiratoryRate', from, wakeTo);
     const spo2Value = meanIn(spo2.samples, 'oxygenSaturation', from, wakeTo);
     // HealthKit reports SpO2 as a 0–1 fraction; Health Connect as 0–100.

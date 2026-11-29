@@ -33,6 +33,19 @@ import { PullToRefresh } from '../components/pull-to-refresh';
 import { readAndImport } from '../native/link';
 import type { ActivityStatus } from '../domain/types';
 
+/** The Home card has one line; say which input is missing, not just “Calibrating”. */
+function recoveryHint(recovery: { status: string; label: string; reason?: string }): string {
+  if (recovery.status === 'scored') return recovery.label;
+  const reason = recovery.reason ?? '';
+  if (/HRV/i.test(reason)) return 'No HRV';
+  if (/resting heart rate/i.test(reason)) return 'No resting HR';
+  if (/two complete nights/i.test(reason)) return 'Need 2 nights';
+  if (/too short/i.test(reason)) return 'Short sleep';
+  const progress = reason.match(/(\d+) of 5 nights/);
+  if (progress) return `Baseline ${progress[1]}/5`;
+  return recovery.label;
+}
+
 const CARD_META: Record<string, { title: string; blurb: string }> = {
   scores: { title: 'Daily scores', blurb: 'Recovery, Strain and Sleep' },
   coach: { title: 'Coach insight', blurb: 'Your morning briefing' },
@@ -251,7 +264,7 @@ export function HomeScreen() {
                           <span className="ring__label">Strain</span>
                         </div>
                       </Ring>
-                      <span className="score-card__hint">{derived.strain.unscored ? 'No data' : derived.strain.status === 'within' ? 'On target' : derived.strain.status === 'above' ? 'Above target' : 'Below target'}</span>
+                      <span className="score-card__hint">{derived.strain.unscored ? (derived.record.metrics.hrSamples.length ? 'No load' : 'No HR data') : derived.strain.estimated ? 'Estimated' : derived.strain.status === 'within' ? 'On target' : derived.strain.status === 'above' ? 'Above target' : 'Below target'}</span>
                     </button>
                     <div className="score-card__divider" />
                     <button className="score-card__col" onClick={() => go('/recovery')}>
@@ -261,7 +274,7 @@ export function HomeScreen() {
                           <span className="ring__label">Recovery</span>
                         </div>
                       </Ring>
-                      <span className="score-card__hint">{derived.recovery.label}</span>
+                      <span className="score-card__hint">{recoveryHint(derived.recovery)}</span>
                     </button>
                     <div className="score-card__divider" />
                     <button className="score-card__col" onClick={() => go('/sleep')}>

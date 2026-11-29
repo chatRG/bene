@@ -77,7 +77,7 @@ Display bands: `Primed ≥ 85`, `Ready ≥ 67`, `Steady ≥ 50`, `Low ≥ 34`, o
 
 ## Strain (0–100+, never clamped)
 
-`TRIMP_workout = Σ zoneMinutes × [0, 1, 2, 3, 4, 5]` (Edwards weights on %HRR). A workout logged by hand carries its own zone minutes. A workout imported from the health store has none, so Bene fills them from the heart-rate samples recorded inside that workout's window, splitting the duration between neighbouring samples. A workout with no heart-rate samples contributes no measured load rather than an invented estimate.
+`TRIMP_workout = Σ zoneMinutes × [0, 1, 2, 3, 4, 5]` (Edwards weights on %HRR). A workout logged by hand carries its own zone minutes. A workout imported from the health store has none, so Bene fills them from the heart-rate samples recorded inside that workout's window, splitting the duration between neighbouring samples. When the store provides workout energy but no usable heart-rate stream, Bene derives a conservative average intensity from kcal per kg per minute and assigns the workout's duration to that zone. That path is explicitly surfaced as **Estimated from workout energy**, never as a measured zone profile. A workout with neither heart rate nor energy contributes no load.
 
 `TRIMP_passive = Σ zoneWeight(HR) × sampleMinutes`, excluding samples inside logged workout windows
 
