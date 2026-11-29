@@ -75,7 +75,7 @@ export function StrainScreen() {
       <div className="strain-score-line">
         <div>
           <div className="strain-score-line__value">{d.strain.unscored ? '—' : Math.round(d.strain.score)}<span style={{ fontSize: 28 }}>%</span></div>
-          <div className="strain-score-line__date">{format(dayDate, 'MMM d, yyyy')}{isToday ? <> <span style={{ color: 'var(--muted-2)' }}>·</span> {timeLabel}</> : null}</div>
+          <div className="strain-score-line__date">{format(dayDate, 'MMM d, yyyy')}{isToday ? <> <span style={{ color: 'var(--muted-2)' }}>·</span> {timeLabel}</> : null}{d.strain.estimated ? ' · Estimated from workout energy' : ''}</div>
         </div>
         <div>
           <div className="strain-range" style={hiddenTarget ? { color: 'var(--muted)' } : undefined}>

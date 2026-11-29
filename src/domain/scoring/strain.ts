@@ -7,6 +7,8 @@ export interface StrainResult {
   score: number;
   /** True when the day has no measured load, so `score` is a placeholder 0 rather than a reading. */
   unscored: boolean;
+  /** True when at least one workout's load came from its energy, not a heart-rate stream. */
+  estimated?: boolean;
   activeTrimp: number;
   passiveTrimp: number;
   target: number;
@@ -120,14 +122,50 @@ export function workoutZoneMinutes(
   return zones;
 }
 
+/**
+ * Last-resort load for an imported workout with energy but no usable heart-rate
+ * stream (many rings do not export continuous HR). Energy relative to body
+ * mass estimates average intensity; every minute is assigned to that zone.
+ * Never call this a measured zone profile — the result is labelled estimated.
+ */
+export function workoutZoneMinutesFromEnergy(
+  workout: Workout,
+  bodyWeightKg: number,
+  maxHr: number,
+  restingHr = 55,
+): [number, number, number, number, number, number] | null {
+  if (workout.calories == null || workout.calories <= 0 || workout.durationMin <= 0 || bodyWeightKg <= 0) return null;
+  const kcalPerMin = workout.calories / workout.durationMin;
+  const met = kcalPerMin / (0.0175 * bodyWeightKg);
+  const maxMet = Math.max(6, 1 + Math.max(20, maxHr - restingHr) * 0.06);
+  const intensity = clamp((met - 1) / (maxMet - 1), 0, 1);
+  if (intensity <= 0) return null;
+  const estimatedHr = restingHr + intensity * (maxHr - restingHr);
+  const zone = zoneIndexForMaxHr(estimatedHr, maxHr);
+  if (zone <= 0) return null;
+  const zones: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0];
+  zones[zone] = workout.durationMin;
+  return zones;
+}
+
 /** Fill a health-imported workout's derived readings from its real HR samples. */
 export function enrichImportedWorkout(
   workout: Workout,
   hrSamples: HeartRateSample[],
   maxHr: number,
+  bodyWeightKg?: number,
+  restingHr = 55,
 ): Workout {
-  if (!workout.imported || workout.zoneMinutes.some((minutes) => minutes > 0)) return workout;
-  const zones = workoutZoneMinutes(workout, hrSamples, maxHr);
+  if (!workout.imported || workout.loadEstimated) return workout;
+  const fromHr = workout.zoneMinutes.some((minutes) => minutes > 0)
+    ? workout.zoneMinutes
+    : workoutZoneMinutes(workout, hrSamples, maxHr);
+  const covered = fromHr.reduce((sum, minutes) => sum + minutes, 0);
+  const sparse = covered < workout.durationMin * 0.25;
+  const fromEnergy = sparse && bodyWeightKg
+    ? workoutZoneMinutesFromEnergy(workout, bodyWeightKg, maxHr, restingHr)
+    : null;
+  const zones = fromEnergy ?? fromHr;
   if (!zones.some((minutes) => minutes > 0)) return workout;
   const start = workoutStartMinute(workout);
   const inside = hrSamples.filter((s) => s.minute >= start && s.minute <= start + workout.durationMin);
@@ -135,6 +173,7 @@ export function enrichImportedWorkout(
   return {
     ...workout,
     zoneMinutes: zones,
+    loadEstimated: fromEnergy ? true : workout.loadEstimated,
     avgHr: workout.avgHr ?? average,
     maxHr: workout.maxHr ?? (inside.length ? Math.max(...inside.map((s) => s.bpm)) : null),
     strain: workout.strain > 0 ? workout.strain : Math.round(strainFromTrimp(workoutTrimp(zones))),
@@ -176,6 +215,7 @@ export function computeStrain(input: {
   }
   const total = active + passive;
   const score = strainFromTrimp(total);
+  const estimated = input.workouts.some((w) => w.loadEstimated && workoutTrimp(loadZones(w, input.hrSamples, maxHr)) > 0);
   const target = targetStrain(input.recovery, input.recentStrainAvg, input.activityStatus);
   // On a day with no load at all the logarithmic score rounds to 0, which would
   // read as "well below target". Report it as unscored so the UI can say so.
@@ -187,6 +227,7 @@ export function computeStrain(input: {
   return {
     score: rounded,
     unscored,
+    estimated,
     activeTrimp: Math.round(active),
     passiveTrimp: Math.round(passive),
     target,
