@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { format } from 'date-fns';
 import {
@@ -36,15 +36,49 @@ export function IntelligenceScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  // Whether the reader is at the bottom and wants new messages to follow.
+  // A ref, not state: scrolling must not re-render the transcript.
+  const pinnedRef = useRef(true);
+  // The message-length pass that follows a thread jump has nothing to do — the
+  // jump already landed at the bottom — so it is skipped once.
+  const skipNextScrollRef = useRef(false);
 
   const thread = state.chats.find((c) => c.id === id);
   const recent = state.chats.filter((c) => !c.ghost && !c.pinned).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const pinned = state.chats.filter((c) => c.pinned && !c.ghost);
   const canSend = state.settings.aiEnabled;
 
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
+  // `/intelligence` and `/chat/:id` share one component instance, so opening a
+  // conversation is a change of thread id, not a fresh mount. On that change
+  // land at the newest message instantly — a smooth scroll here would animate
+  // through the entire history — and treat the reader as following the thread.
+  useLayoutEffect(() => {
+    pinnedRef.current = true;
+    skipNextScrollRef.current = true;
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [thread?.id]);
+
+  // Grow the view only while the reader is already at the bottom: scrolling up
+  // to re-read an older reply must not be yanked back down. Honour reduced
+  // motion, where a smooth glide is itself the problem.
+  useLayoutEffect(() => {
+    if (skipNextScrollRef.current) {
+      skipNextScrollRef.current = false;
+      return;
+    }
+    if (!pinnedRef.current) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
   }, [thread?.messages.length]);
+
+  const onChatScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    pinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  };
 
   useEffect(() => {
     const now = Date.now();
@@ -67,6 +101,10 @@ export function IntelligenceScreen() {
       threadId = state.createChatThread(state.settings.ghostDefault);
       navigate(`/chat/${threadId}`);
     }
+    // Sending is an explicit intent to be at the bottom, whatever the reader was
+    // doing further up the history.
+    pinnedRef.current = true;
+    skipNextScrollRef.current = false;
     state.sendChatMessage(threadId, message);
     setText('');
     if (textRef.current) textRef.current.style.height = 'auto';
@@ -88,7 +126,7 @@ export function IntelligenceScreen() {
         <button className="icon-btn icon-btn--soft" onClick={() => navigate('/intelligence')} aria-label="New chat"><Plus size={19} /></button>
       </div>
 
-      <div className="chat-scroll" ref={scrollRef}>
+      <div className="chat-scroll" ref={scrollRef} onScroll={onChatScroll}>
         {!thread || thread.messages.length === 0 ? (
           <div className="chat-empty">
             <div className="brand-mark__icon" style={{ width: 56, height: 56, borderRadius: 12 }}>
@@ -122,7 +160,9 @@ export function IntelligenceScreen() {
                   {m.role === 'assistant' ? <BeneMark size={24} className="chat-mark" /> : null}
                   <div className={`bubble ${m.role === 'user' ? 'bubble--user' : 'bubble--assistant'}`}>
                     {m.pending ? (
-                      <span className="thinking"><i /><i /><i /></span>
+                      // The dots are decoration; the live region carries the
+                      // state for screen readers and reduced-motion users.
+                      <span className="thinking" role="status" aria-label="Coach is thinking"><i /><i /><i /></span>
                     ) : (
                       <>
                         {m.attachmentName ? <div className="bubble-meta" style={{ color: 'inherit', opacity: 0.7 }}><Paperclip size={11} /> {m.attachmentName}</div> : null}
