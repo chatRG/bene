@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type AnimationEvent as ReactAnimationEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { BookOpen, ChevronLeft, ChevronRight, Dna, Dumbbell, House, MessageCircle, X } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { registerOverlay, removeOverlay, useGoBack } from '../native';
@@ -97,6 +106,14 @@ export function TabBar() {
   // A small threshold stops a one-pixel jitter from flickering it.
   const [hidden, setHidden] = useState(false);
   const lastY = useRef(0);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    // A new screen starts at the top, but a hidden bar would ride along with it
+    // and stay untappable (pointer-events: none) until the next upward scroll.
+    // Landing on a screen always brings the bar back.
+    lastY.current = 0;
+    setHidden(false);
+  }, [pathname]);
   useEffect(() => {
     const onScroll = () => {
       const y = window.scrollY;
@@ -155,34 +172,138 @@ export function Sheet({
   const token = useRef(Symbol('sheet'));
   const close = useRef(onClose);
   close.current = onClose;
+  const titleId = useId();
+  const hasTitle = Boolean(title);
+
+  /* ---------------- Presence ----------------
+     Every call site unmounts the sheet the moment it is dismissed, so the exit
+     animation never gets to run: the panel and scrim disappear in one frame.
+     Dismissal therefore happens in two steps here. A close request only marks
+     the sheet as closing — it stays mounted and plays its exit — and the real
+     `onClose` is called once the exit has finished, by animationend or by the
+     fallback timer if the animation never reports one. */
+  const [closing, setClosing] = useState(false);
+  const closingRef = useRef(false);
+  const closedRef = useRef(false);
+  const exitTimer = useRef<number | undefined>(undefined);
+
+  const finish = useCallback(() => {
+    if (closedRef.current) return;
+    closedRef.current = true;
+    window.clearTimeout(exitTimer.current);
+    close.current();
+  }, []);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    // A reduced-motion stylesheet (or a missed animationend) must not leave the
+    // sheet stuck open with the parent still believing it is visible.
+    exitTimer.current = window.setTimeout(finish, 320);
+  }, [finish]);
+
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
 
   useEffect(() => {
-    registerOverlay(token.current, () => close.current());
-    return () => removeOverlay(token.current);
+    registerOverlay(token.current, () => requestCloseRef.current());
+    return () => {
+      removeOverlay(token.current);
+      window.clearTimeout(exitTimer.current);
+    };
   }, []);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') requestCloseRef.current();
+    };
     window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Body scroll is locked for as long as the sheet is mounted. Saved and
+  // restored exactly, and registered once: `onClose` changes on every parent
+  // render, which used to churn this subscription each time.
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
+      document.body.style.overflow = previousOverflow;
     };
-  }, [onClose]);
+  }, []);
+
+  // Focus moves into the sheet while it is open and back to whatever had it
+  // when the sheet closes — a sheet dismissed back to the trigger button must
+  // not drop focus on the document body.
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    sheetRef.current?.focus();
+    return () => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const root = sheetRef.current;
+    if (!root) return;
+    const focusable = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    );
+    if (!focusable.length) {
+      e.preventDefault();
+      root.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || active === root || !root.contains(active)) {
+        e.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !root.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  const onAnimationEnd = (e: ReactAnimationEvent<HTMLDivElement>) => {
+    if (!closingRef.current) return;
+    // The sheet is a container: bubbled ends from anything inside it (an icon,
+    // a ripple) must not close the sheet early.
+    if (e.target !== e.currentTarget) return;
+    if (e.animationName !== 'sheet-down') return;
+    finish();
+  };
 
   return (
     <>
-      <div className="sheet-backdrop" onClick={onClose} />
-      <div className="sheet" style={full ? { maxHeight: '97dvh' } : undefined} role="dialog" aria-modal>
+      <div className={`sheet-backdrop ${closing ? 'sheet-backdrop--closing' : ''}`} onClick={requestClose} />
+      <div
+        ref={sheetRef}
+        className={`sheet ${closing ? 'sheet--closing' : ''}`}
+        style={full ? { maxHeight: '97dvh' } : undefined}
+        role="dialog"
+        aria-modal
+        aria-labelledby={hasTitle ? titleId : undefined}
+        tabIndex={-1}
+        onAnimationEnd={onAnimationEnd}
+        onKeyDown={onKeyDown}
+      >
         <div className="sheet__grab" />
         {title ? (
           <div className="row-between" style={{ alignItems: 'flex-start' }}>
             <div>
-              <div className="sheet__title">{title}</div>
+              <div className="sheet__title" id={titleId}>{title}</div>
               {subtitle ? <div className="sheet__sub">{subtitle}</div> : null}
             </div>
-            <button className="icon-btn icon-btn--soft" onClick={onClose} aria-label="Close" style={{ flex: '0 0 auto' }}>
+            <button className="icon-btn icon-btn--soft" onClick={requestClose} aria-label="Close" style={{ flex: '0 0 auto' }}>
               <X size={18} />
             </button>
           </div>
