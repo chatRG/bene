@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Check, ChevronRight, Heart, MessageCircle, Moon, Shield, Smartphone } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
@@ -40,37 +40,93 @@ export function OnboardingScreen() {
 
   /* ---- swipe ---------------------------------------------------------
      A horizontal drag past 56px moves one step; a shorter drag snaps back.
-     Vertical drags are ignored so a scroll is never read as a page turn. */
-  const touch = useRef<{ x: number; y: number; active: boolean }>({ x: 0, y: 0, active: false });
+     Vertical intent wins after a 10px slop, so a thumb that starts slightly
+     diagonal does not kill the gesture on its first move. */
+  const touch = useRef<{
+    x: number;
+    y: number;
+    active: boolean;
+    axis: 'pending' | 'horizontal' | 'vertical';
+    lastDx: number;
+  }>({ x: 0, y: 0, active: false, axis: 'pending', lastDx: 0 });
   const [drag, setDrag] = useState(0);
+  const [instant, setInstant] = useState(false);
+
+  useEffect(() => {
+    // A step change is a new page. Any in-flight drag belongs to the old one.
+    touch.current.active = false;
+    touch.current.axis = 'pending';
+    touch.current.lastDx = 0;
+    setDrag(0);
+  }, [step]);
 
   const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    touch.current = { x: t.clientX, y: t.clientY, active: true };
-  };
-  const onTouchMove = (e: React.TouchEvent) => {
-    if (!touch.current.active) return;
-    const t = e.touches[0];
-    const dx = t.clientX - touch.current.x;
-    const dy = t.clientY - touch.current.y;
-    // Vertical intent wins: stop tracking and let the page scroll.
-    if (Math.abs(dy) > Math.abs(dx)) {
+    if (e.touches.length > 1) {
       touch.current.active = false;
       setDrag(0);
       return;
     }
-    setDrag(dx);
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY, active: true, axis: 'pending', lastDx: 0 };
+    setInstant(false);
   };
-  const onTouchEnd = () => {
+  const onTouchMove = (e: React.TouchEvent) => {
+    if (!touch.current.active) return;
+    if (e.touches.length > 1) {
+      touch.current.active = false;
+      touch.current.lastDx = 0;
+      setDrag(0);
+      return;
+    }
+    const t = e.touches[0];
+    const dx = t.clientX - touch.current.x;
+    const dy = t.clientY - touch.current.y;
+
+    if (touch.current.axis === 'pending') {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 10) return;
+      if (Math.abs(dx) <= Math.abs(dy) * 1.2) {
+        touch.current.axis = 'vertical';
+        touch.current.active = false;
+        setDrag(0);
+        return;
+      }
+      touch.current.axis = 'horizontal';
+    }
+    if (touch.current.axis !== 'horizontal') return;
+
+    touch.current.lastDx = dx;
+    const edge = (step === 0 && dx > 0) || (step === STEPS - 1 && dx < 0);
+    const clamped = Math.max(-120, Math.min(120, dx * 0.9));
+    setDrag(edge ? clamped * 0.12 : clamped);
+  };
+  const finishSwipe = (commit: boolean) => {
     if (!touch.current.active) {
       setDrag(0);
       return;
     }
-    const dx = drag;
+    const dx = touch.current.lastDx;
+    const horizontal = touch.current.axis === 'horizontal';
     touch.current.active = false;
+    touch.current.lastDx = 0;
+
+    if (commit && horizontal && Math.abs(dx) >= 56) {
+      // Do not animate the body back the other way while the next step is
+      // arriving: snap the transform to rest for one frame, then let the new
+      // step's own entrance carry the change.
+      setInstant(true);
+      setDrag(0);
+      if (dx <= -56) go(step + 1);
+      else if (dx >= 56) go(step - 1);
+      requestAnimationFrame(() => setInstant(false));
+      return;
+    }
     setDrag(0);
-    if (dx <= -56) go(step + 1);
-    else if (dx >= 56) go(step - 1);
+  };
+  const onTouchEnd = () => finishSwipe(true);
+  const onTouchCancel = () => {
+    touch.current.active = false;
+    touch.current.lastDx = 0;
+    setDrag(0);
   };
 
   const connect = async () => {
@@ -105,10 +161,10 @@ export function OnboardingScreen() {
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
-        onTouchCancel={onTouchEnd}
+        onTouchCancel={onTouchCancel}
         style={{
-          transform: drag ? `translate3d(${drag * 0.35}px, 0, 0)` : undefined,
-          transition: drag ? 'none' : 'transform 180ms var(--ease)',
+          transform: drag ? `translate3d(${drag}px, 0, 0)` : undefined,
+          transition: drag || instant ? 'none' : 'transform 180ms var(--ease)',
         }}
       >
         {step === 0 ? (

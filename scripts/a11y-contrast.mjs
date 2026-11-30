@@ -141,7 +141,12 @@ for (const vp of VIEWPORTS) {
       }, theme);
 
       await page.goto(`${BASE}/#${route}`, { waitUntil: 'networkidle' });
-      await page.waitForTimeout(200);
+      // Let the screen entrance finish before reading text colours. A fixed
+      // sleep measured mid-fade compares full-strength colours against a
+      // half-transparent element and can turn a real AA failure into a pass.
+      await page.evaluate(() =>
+        Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+      );
 
       const landed = await page.evaluate(() => location.hash);
       const applied = await page.evaluate(() => document.documentElement.dataset.theme || '(none)');

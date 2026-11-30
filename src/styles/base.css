@@ -107,6 +107,21 @@
   --font-mono: 'Allo';
 
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Motion scale. One duration per job, so a press, a state change, a screen
+     entrance and an exit never drift apart between files. --ease is the
+     settle curve for things arriving; --ease-in accelerates things leaving;
+     --ease-settle is the gentler landing for geometry that reflows. */
+  --dur-press: 110ms;
+  --dur-state: 160ms;
+  --dur-enter: 220ms;
+  --dur-overlay: 240ms;
+  --dur-exit: 180ms;
+  --dur-settle: 180ms;
+  --dur-ring: 500ms;
+  --stagger-step: 24ms;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 [data-theme='dark'] {
@@ -566,6 +581,7 @@ ul {
 
 .card--tap:active {
   background: var(--card-2);
+  transition-duration: 0s;
 }
 
 .card-title {
@@ -631,6 +647,7 @@ ul {
 
 .icon-btn:active {
   background: var(--card-2);
+  transition-duration: 0s;
 }
 
 .icon-btn--ghost {
@@ -719,6 +736,8 @@ ul {
 
 .btn:active {
   transform: scale(0.985);
+  /* Press-in is immediate; the eased release is what the base rule animates. */
+  transition-duration: 0s;
 }
 
 .btn--block {
@@ -848,13 +867,23 @@ ul {
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
-  transition: background-color 0.14s var(--ease), color 0.14s var(--ease);
+  transition: background-color var(--dur-state) var(--ease), color var(--dur-state) var(--ease),
+    box-shadow var(--dur-state) var(--ease);
 }
 
 .segmented__btn--active {
   background: var(--card);
   color: var(--text);
-  box-shadow: var(--shadow);
+  /* The inset edge comes first so the selected segment keeps a visible rim on
+     the dark themes, where --shadow resolves to none. */
+  box-shadow: inset 0 0 0 1px var(--hairline-strong), var(--shadow);
+}
+
+/* `none` cannot stand in a shadow list: with --shadow: none the declaration
+   above would compute away and take the edge with it. */
+[data-theme='dark'] .segmented__btn--active,
+[data-theme='midnight'] .segmented__btn--active {
+  box-shadow: inset 0 0 0 1px var(--hairline-strong);
 }
 
 /* ---------------- Rings / gauge ---------------- */
@@ -950,15 +979,24 @@ ul {
   box-shadow: var(--nav-shadow);
   z-index: 40;
   isolation: isolate;
-  transition: transform 0.24s var(--ease), opacity 0.2s var(--ease);
+  /* One duration for the hide and the show. The visibility step is listed
+     with no delay here so the visible state is focusable the instant the bar
+     comes back. */
+  transition: transform var(--dur-enter) var(--ease), opacity var(--dur-enter) var(--ease),
+    visibility 0s;
 }
 
 /* While reading downwards the bar steps out of the way; any upward scroll
-   brings it straight back. Kept mounted so the transition can play. */
+   brings it straight back. Kept mounted so the transition can play.
+   visibility waits for the slide to finish, so nothing inside the bar can be
+   tabbed to or announced by a screen reader while it is off screen. */
 .navbar--hidden {
   transform: translateX(-50%) translateY(calc(100% + 24px));
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
+  transition: transform var(--dur-enter) var(--ease), opacity var(--dur-enter) var(--ease),
+    visibility 0s linear var(--dur-enter);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1010,29 +1048,23 @@ ul {
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: 0.005em;
-  transition: color 0.16s var(--ease), background-color 0.16s var(--ease),
-    box-shadow 0.16s var(--ease);
+  /* The active label keeps the same weight: changing it would reflow the bar
+     every time the selection moves, while the fill and ink already say which
+     tab is current. */
+  transition: color var(--dur-state) var(--ease), box-shadow var(--dur-state) var(--ease);
 }
 
-.nav-item__icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 21px;
-  height: 21px;
-  color: inherit;
-}
-
-.nav-item__label {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.nav-item--active {
-  color: var(--nav-ink-active);
-  font-weight: 600;
+/* The selection pill. It is painted separately from the label so it can fade
+   and swell between tabs instead of swapping in: a gradient cannot be
+   transitioned, but its opacity and scale can. */
+.nav-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.98);
   /* No border and no inset rims: the selection is carried by the lift in the
      fill and the drop shadow under it. An outline on top of a translucent
      capsule reads as a second edge and makes the bar look boxed. */
@@ -1042,10 +1074,35 @@ ul {
   box-shadow:
     0 3px 10px -3px rgba(0, 0, 0, 0.22),
     0 1px 2px rgba(0, 0, 0, 0.1);
+  transition: opacity var(--dur-state) var(--ease), transform var(--dur-state) var(--ease);
 }
 
-.nav-item--active .nav-item__icon svg {
-  stroke-width: 2;
+.nav-item__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: inherit;
+}
+
+.nav-item__label {
+  position: relative;
+  z-index: 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-item--active {
+  color: var(--nav-ink-active);
+}
+
+.nav-item--active::before {
+  opacity: 1;
+  transform: scale(1);
 }
 
 @media (hover: hover) {
@@ -1060,7 +1117,7 @@ ul {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .nav-item--active {
+  .nav-item--active::before {
     background: var(--nav-active-solid);
   }
 }
@@ -1071,7 +1128,7 @@ ul {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .nav-item--active {
+  .nav-item--active::before {
     background: var(--nav-active-solid);
   }
 }
@@ -1083,7 +1140,14 @@ ul {
   inset: 0;
   background: rgba(20, 17, 12, 0.42);
   z-index: 90;
-  animation: fade-in 0.18s var(--ease);
+  /* Same duration and curve as the panel, so the scrim and the sheet read as
+     one object rising rather than two layers animating near each other. */
+  animation: fade-in var(--dur-overlay) var(--ease);
+}
+
+.sheet-backdrop--closing {
+  animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+  pointer-events: none;
 }
 
 .sheet {
@@ -1095,12 +1159,25 @@ ul {
   max-width: var(--app-w);
   max-height: 92dvh;
   overflow-y: auto;
+  /* A drag inside the sheet must not scroll the page underneath it. */
+  overscroll-behavior: contain;
   background: var(--card);
   border-radius: var(--r-panel) var(--r-panel) 0 0;
   border-top: 1px solid var(--hairline);
   padding: 8px var(--gutter) calc(24px + env(safe-area-inset-bottom));
   z-index: 91;
-  animation: sheet-up 0.3s var(--ease);
+  animation: sheet-up var(--dur-overlay) var(--ease);
+}
+
+/* The dialog container is focused on open for keyboard users; the outline would
+   draw a rectangle around the whole panel, not around a control. */
+.sheet:focus {
+  outline: none;
+}
+
+.sheet--closing {
+  animation: sheet-down var(--dur-exit) var(--ease-in) forwards;
+  pointer-events: none;
 }
 
 .sheet__grab {
@@ -1123,26 +1200,6 @@ ul {
   font-size: 13px;
   margin-bottom: 20px;
   line-height: 1.45;
-}
-
-.modal-center {
-  position: fixed;
-  inset: 0;
-  z-index: 95;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(20, 17, 12, 0.48);
-}
-
-.modal-card {
-  width: 100%;
-  max-width: 400px;
-  background: var(--card);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-panel);
-  padding: 24px;
-  animation: pop 0.22s var(--ease);
 }
 
 /* ---------------- Inputs ---------------- */
@@ -1333,6 +1390,10 @@ ul {
   border-radius: 3px;
   background: var(--field);
   overflow: hidden;
+  /* The width transition repaints only inside the track. scaleX would animate
+     cheaper still, but it would squash the 3px end radius into an ellipse
+     while the bar fills. */
+  contain: layout paint;
 }
 
 .bar__fill {
@@ -1368,20 +1429,39 @@ ul {
 
 /* ---------------- Toast ---------------- */
 
-.toast {
+/* The host owns the placement so the pill itself is just a box of text that
+   can enter and leave. It is inert: a toast must never eat a tap meant for
+   the screen behind it. */
+.toast-host {
   position: fixed;
   left: 50%;
   bottom: calc(var(--nav-h) + 20px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - (var(--gutter) * 2));
+  pointer-events: none;
+}
+
+.toast {
   background: var(--text);
   color: var(--bg);
   padding: 10px 16px;
   border-radius: var(--r-control);
   font-size: 13px;
   font-weight: 500;
-  z-index: 120;
-  white-space: nowrap;
-  animation: toast-in 0.2s var(--ease);
+  white-space: normal;
+  max-width: 100%;
+  text-align: center;
+  animation: toast-in var(--dur-state) var(--ease);
+}
+
+.toast--leaving {
+  animation: toast-out var(--dur-exit) var(--ease-in) forwards;
 }
 
 /* ---------------- Motion ---------------- */
@@ -1391,19 +1471,32 @@ ul {
   to { opacity: 1; }
 }
 
+@keyframes fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
 @keyframes sheet-up {
   from { transform: translate(-50%, 24px); opacity: 0; }
   to { transform: translate(-50%, 0); opacity: 1; }
 }
 
-@keyframes pop {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
+/* The reverse of sheet-up: the panel leaves the way it arrived, back over the
+   bottom edge, so a dismissal never looks like a cut. */
+@keyframes sheet-down {
+  from { transform: translate(-50%, 0); opacity: 1; }
+  to { transform: translate(-50%, 100%); opacity: 0; }
 }
 
+/* The host centres the pill, so the toast only moves on its own axis. */
 @keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 6px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes toast-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(6px); }
 }
 
 @keyframes fade-up {
@@ -1411,59 +1504,112 @@ ul {
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Entrances fill backwards, not both. `both` keeps the final transform after
+   the animation ends, which pins a compositing layer and a transform on every
+   animated block for the life of the screen. */
 .fade-up {
-  animation: fade-up 0.32s var(--ease) both;
+  animation: fade-up var(--dur-enter) var(--ease) backwards;
 }
 
 .stagger > * {
-  animation: fade-up 0.34s var(--ease) both;
+  animation: fade-up var(--dur-enter) var(--ease) backwards;
 }
-.stagger > *:nth-child(2) { animation-delay: 0.04s; }
-.stagger > *:nth-child(3) { animation-delay: 0.08s; }
-.stagger > *:nth-child(4) { animation-delay: 0.12s; }
-.stagger > *:nth-child(5) { animation-delay: 0.16s; }
-.stagger > *:nth-child(6) { animation-delay: 0.2s; }
-.stagger > *:nth-child(7) { animation-delay: 0.24s; }
+.stagger > *:nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+.stagger > *:nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.stagger > *:nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.stagger > *:nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.stagger > *:nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.stagger > *:nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+/* Everything past the sixth child waits at the last step: an unbounded
+   staircase would leave the tail of a long screen arriving after the page
+   looks settled. */
+.stagger > *:nth-child(n+8) { animation-delay: calc(var(--stagger-step) * 6); }
 
 /* ---------------- Pull to refresh ---------------- */
 
 /* The indicator is a window that grows as the pull advances; the content slides
-   down by the same amount so the two never overlap. Height is driven inline. */
+   down by the same amount so the two never overlap. Both are driven by
+   transform/height with no reflow: the indicator is absolutely positioned, so
+   its height never pushes the page around mid-gesture. */
+.ptr {
+  position: relative;
+}
+
 .ptr__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: hidden;
   display: grid;
   place-items: center;
-  overflow: hidden;
   color: var(--muted-2);
+  opacity: 0;
+  transition: height var(--dur-settle) var(--ease-settle), opacity 120ms linear;
+}
+
+/* While the finger owns the gesture the height is written directly, so the
+   transition must not lag behind it. */
+.ptr__indicator--dragging {
+  transition: none;
 }
 
 .ptr__content {
   touch-action: pan-y;
+  transform: translateY(0);
+  transition: transform var(--dur-settle) var(--ease-settle);
+}
+
+.ptr__content--dragging {
+  transition: none;
 }
 
 /* The same entrance the Home tab has, for the other tabs. Home wraps its
    content in .stagger; the rest lay their content out directly under the
    screen, so the animation is attached to the screen instead and the header is
    excluded — it is the page frame, not content, and Home does not animate it
-   either. Delays follow the same 40ms step. */
-.screen--enter > *:not(.app-header):not(.detail-head):not(.chat-head):not(.sheet):not(.sheet-backdrop):not(.modal-center) {
-  animation: fade-up 0.34s var(--ease) both;
+   either. Delays follow the same step. */
+.screen--enter > *:not(.app-header):not(.detail-head):not(.chat-head):not(.sheet):not(.sheet-backdrop) {
+  animation: fade-up var(--dur-enter) var(--ease) backwards;
 }
-.screen--enter > *:nth-child(2) { animation-delay: 0.04s; }
-.screen--enter > *:nth-child(3) { animation-delay: 0.08s; }
-.screen--enter > *:nth-child(4) { animation-delay: 0.12s; }
-.screen--enter > *:nth-child(5) { animation-delay: 0.16s; }
-.screen--enter > *:nth-child(6) { animation-delay: 0.2s; }
-.screen--enter > *:nth-child(7) { animation-delay: 0.24s; }
+.screen--enter > *:nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+.screen--enter > *:nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.screen--enter > *:nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.screen--enter > *:nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.screen--enter > *:nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.screen--enter > *:nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+.screen--enter > *:nth-child(n+8) { animation-delay: calc(var(--stagger-step) * 6); }
 .screen--enter > .sheet,
-.screen--enter > .sheet-backdrop,
-.screen--enter > .modal-center { animation-delay: 0s; }
+.screen--enter > .sheet-backdrop { animation-delay: 0s; }
+
+/* Drill-downs used to hard-cut: the push swapped one screen for another with
+   no transition at all. They get the same entrance and the same step, with
+   the header and any overlay excluded. */
+.screen--detail > *:not(.detail-head):not(.sheet):not(.sheet-backdrop) {
+  animation: fade-up var(--dur-enter) var(--ease) backwards;
+}
+.screen--detail > *:nth-child(2) { animation-delay: calc(var(--stagger-step) * 1); }
+.screen--detail > *:nth-child(3) { animation-delay: calc(var(--stagger-step) * 2); }
+.screen--detail > *:nth-child(4) { animation-delay: calc(var(--stagger-step) * 3); }
+.screen--detail > *:nth-child(5) { animation-delay: calc(var(--stagger-step) * 4); }
+.screen--detail > *:nth-child(6) { animation-delay: calc(var(--stagger-step) * 5); }
+.screen--detail > *:nth-child(7) { animation-delay: calc(var(--stagger-step) * 6); }
+.screen--detail > *:nth-child(n+8) { animation-delay: calc(var(--stagger-step) * 6); }
+.screen--detail > .sheet,
+.screen--detail > .sheet-backdrop { animation-delay: 0s; }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    /* Delays must go too. Elements fill backwards, so any surviving delay
+       holds the content invisible for its length. */
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
 }

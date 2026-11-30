@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAppStore } from './store/useAppStore';
 import type { ThemeMode } from './domain/types';
@@ -82,6 +82,14 @@ function Shell() {
   useEffect(() => {
     ensureToday();
   }, [ensureToday]);
+
+  // HashRouter ships no ScrollRestoration, and the Capacitor WebView keeps the
+  // previous document scroll between pushes — so without this a new screen
+  // opens already scrolled down. Reset before paint, and key it to the pathname
+  // only: changing a hash or query string is not a new screen.
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!onboarded) {
