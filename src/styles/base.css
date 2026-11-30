@@ -1143,6 +1143,7 @@ ul {
 
 .sheet-backdrop--closing {
   animation: fade-out var(--dur-exit) var(--ease-in) forwards;
+  pointer-events: none;
 }
 
 .sheet {
@@ -1166,6 +1167,7 @@ ul {
 
 .sheet--closing {
   animation: sheet-down var(--dur-exit) var(--ease-in) forwards;
+  pointer-events: none;
 }
 
 .sheet__grab {
