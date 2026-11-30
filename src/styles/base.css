@@ -1169,6 +1169,12 @@ ul {
   animation: sheet-up var(--dur-overlay) var(--ease);
 }
 
+/* The dialog container is focused on open for keyboard users; the outline would
+   draw a rectangle around the whole panel, not around a control. */
+.sheet:focus {
+  outline: none;
+}
+
 .sheet--closing {
   animation: sheet-down var(--dur-exit) var(--ease-in) forwards;
   pointer-events: none;
