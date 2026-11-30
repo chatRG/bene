@@ -118,6 +118,7 @@
   --dur-overlay: 240ms;
   --dur-exit: 180ms;
   --dur-settle: 180ms;
+  --dur-ring: 500ms;
   --stagger-step: 24ms;
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
@@ -1043,8 +1044,9 @@ ul {
   font-weight: 500;
   line-height: 1.15;
   letter-spacing: 0.005em;
-  /* The active fill lives on ::before, so nothing here paints a background
-     that would have to snap when the selection moves. */
+  /* The active label keeps the same weight: changing it would reflow the bar
+     every time the selection moves, while the fill and ink already say which
+     tab is current. */
   transition: color var(--dur-state) var(--ease), box-shadow var(--dur-state) var(--ease);
 }
 
@@ -1092,16 +1094,11 @@ ul {
 
 .nav-item--active {
   color: var(--nav-ink-active);
-  font-weight: 600;
 }
 
 .nav-item--active::before {
   opacity: 1;
   transform: scale(1);
-}
-
-.nav-item--active .nav-item__icon svg {
-  stroke-width: 2;
 }
 
 @media (hover: hover) {

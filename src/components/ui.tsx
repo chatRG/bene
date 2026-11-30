@@ -34,7 +34,8 @@ export function Ring({
 }) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
-  const pct = Math.max(0, Math.min(100, value));
+  const pct = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  const dash = (c * pct) / 100;
   return (
     <div className={`ring ${className}`} style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
@@ -47,8 +48,10 @@ export function Ring({
           stroke={color}
           strokeWidth={stroke}
           strokeLinecap="round"
-          strokeDasharray={`${(c * pct) / 100} ${c}`}
-          style={{ transition: 'stroke-dasharray 0.7s cubic-bezier(0.22,1,0.36,1)' }}
+          strokeDasharray={c}
+          strokeDashoffset={c - dash}
+          strokeOpacity={pct > 0 ? 1 : 0}
+          style={{ transition: 'stroke-dashoffset var(--dur-ring) var(--ease)' }}
         />
       </svg>
       {children}
