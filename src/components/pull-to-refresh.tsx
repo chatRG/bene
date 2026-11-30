@@ -30,6 +30,7 @@ export function PullToRefresh({
 }) {
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const host = useRef<HTMLDivElement | null>(null);
   const startX = useRef<number | null>(null);
@@ -56,6 +57,12 @@ export function PullToRefresh({
     };
 
     const start = (event: TouchEvent) => {
+      if (event.touches.length > 1) {
+        reset();
+        setDragging(false);
+        setOffset(0);
+        return;
+      }
       if (busyRef.current || (!swipeRef.current && window.scrollY > 0)) return;
       const target = event.target;
       if (target instanceof Element && target.closest('[role="dialog"], .sheet-backdrop, input, textarea, select')) return;
@@ -65,9 +72,16 @@ export function PullToRefresh({
       lastX.current = touch.clientX;
       lastY.current = touch.clientY;
       axis.current = 'pending';
+      setDragging(true);
     };
 
     const move = (event: TouchEvent) => {
+      if (event.touches.length > 1) {
+        reset();
+        setDragging(false);
+        setOffset(0);
+        return;
+      }
       if (startY.current === null || startX.current === null || busyRef.current) return;
       const touch = event.touches[0];
       lastX.current = touch.clientX;
@@ -87,8 +101,17 @@ export function PullToRefresh({
         return;
       }
 
-      if (dy <= 0 || window.scrollY > 0) {
+      if (dy <= 0) {
+        // Keep the gesture alive: a small upward correction at the top should
+        // not kill the pull, so rebase to the current finger position.
+        startX.current = touch.clientX;
+        startY.current = touch.clientY;
+        setOffset(0);
+        return;
+      }
+      if (window.scrollY > 0) {
         reset();
+        setDragging(false);
         setOffset(0);
         return;
       }
@@ -96,12 +119,15 @@ export function PullToRefresh({
       setOffset(Math.min(MAX_PULL, dy * RESISTANCE));
     };
 
-    const end = () => {
+    const end = (event: TouchEvent) => {
+      // A second finger still down means the gesture is not over.
+      if (event.touches.length > 0) return;
       if (startY.current === null || startX.current === null) return;
       const dx = lastX.current - startX.current;
       const dy = lastY.current - startY.current;
       const horizontal = axis.current === 'horizontal';
       reset();
+      setDragging(false);
 
       if (horizontal) {
         setOffset(0);
@@ -118,10 +144,18 @@ export function PullToRefresh({
 
       setBusy(true);
       setOffset(THRESHOLD);
+      const started = Date.now();
       void (async () => {
         try {
           await refreshRef.current();
+        } catch {
+          // A refresh failure is reported by its own layer; the gesture still
+          // has to finish and collapse.
         } finally {
+          // A duplicate or already-in-flight read can resolve instantly. Hold
+          // the armed state long enough to read as work, not a flicker.
+          const remaining = 350 - (Date.now() - started);
+          if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
           setBusy(false);
           setOffset(0);
         }
@@ -130,6 +164,7 @@ export function PullToRefresh({
 
     const cancel = () => {
       reset();
+      setDragging(false);
       setOffset(0);
     };
 
@@ -151,7 +186,7 @@ export function PullToRefresh({
   return (
     <div ref={host} className="ptr">
       <div
-        className="ptr__indicator"
+        className={`ptr__indicator ${dragging ? 'ptr__indicator--dragging' : ''}`}
         style={{ height: offset, opacity: offset > 0 || busy ? 1 : 0 }}
         aria-hidden={offset === 0 && !busy}
       >
@@ -160,12 +195,13 @@ export function PullToRefresh({
           className={busy ? 'spin' : undefined}
           style={{
             opacity: busy ? 1 : progress,
-            transform: busy ? undefined : `rotate(${offset * 2.4}deg)`,
+            transform: busy ? undefined : `rotate(${offset * (180 / THRESHOLD)}deg)`,
           }}
         />
       </div>
       <div
-        className="ptr__content"
+        className={`ptr__content ${dragging ? 'ptr__content--dragging' : ''}`}
+        style={{ transform: `translateY(${offset}px)` }}
       >
         {children}
       </div>
