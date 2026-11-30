@@ -581,6 +581,7 @@ ul {
 
 .card--tap:active {
   background: var(--card-2);
+  transition-duration: 0s;
 }
 
 .card-title {
@@ -646,6 +647,7 @@ ul {
 
 .icon-btn:active {
   background: var(--card-2);
+  transition-duration: 0s;
 }
 
 .icon-btn--ghost {
@@ -734,6 +736,8 @@ ul {
 
 .btn:active {
   transform: scale(0.985);
+  /* Press-in is immediate; the eased release is what the base rule animates. */
+  transition-duration: 0s;
 }
 
 .btn--block {

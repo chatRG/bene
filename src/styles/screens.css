@@ -160,6 +160,7 @@
 
 .score-card__col:active {
   background: var(--card-2);
+  transition-duration: 0s;
 }
 
 .score-card__divider {
@@ -441,6 +442,10 @@
   border: 1px solid var(--hairline);
   text-align: left;
   transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
+}
+
+.status-option:active {
+  transition-duration: 0s;
 }
 
 .status-option--active {
