@@ -149,7 +149,7 @@ export function RecoveryScreen() {
             onClick={() => setExpanded((v) => !v)}
             aria-label="Expand insight"
           >
-            <ChevronDown size={16} style={{ transform: expanded ? 'rotate(180deg)' : undefined, transition: 'transform .2s' }} />
+            <ChevronDown size={16} style={{ transform: expanded ? 'rotate(180deg)' : undefined, transition: 'transform var(--dur-state) var(--ease)' }} />
           </button>
         </div>
         <p className={`insight-card__body ${expanded ? '' : 'insight-card__body--clamped'}`}>{d.recoveryNarrative}</p>

@@ -57,7 +57,7 @@ export function FitnessScreen() {
         <button className="avatar" onClick={() => navigate('/profile')} aria-label="Profile"><Avatar name={state.profile.name} /></button>
       </div>
 
-      <div className="fitness-hero fade-up">
+      <div className="fitness-hero">
         <div className="fitness-hero__label">{isToday ? 'This week' : `Week to ${format(dayDate, 'MMM d')}`}</div>
         <div className="fitness-hero__title">{weekWorkouts.length} sessions · {Math.round(weekMinutes / 60)}h {weekMinutes % 60}m</div>
         <div className="fitness-hero__sub">
